@@ -1,0 +1,16 @@
+{
+  "name": "chatbot-backend",
+  "version": "2.0.0",
+  "description": "AI Chatbot Backend powered by NVIDIA Nemotron",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.0.0",
+    "express": "^5.1.0",
+    "openai": "^5.0.0"
+  }
+}
