@@ -8,32 +8,58 @@ import { fileURLToPath } from 'url';
 const app = express();
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '64kb' }));
 
-// Get the current folder
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Serve index.html and other frontend files
-app.use(express.static(__dirname));
-
-const openai = new OpenAI({
-  apiKey: process.env.NVIDIA_API_KEY,
-  baseURL: 'https://integrate.api.nvidia.com/v1',
+// Serve ONLY the frontend page. express.static(__dirname) also served
+// server.js, package.json and every other file in the repo folder.
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
 });
+
+app.get('/health', (req, res) => {
+  res.json({ ok: true, nvidiaConfigured: Boolean(process.env.NVIDIA_API_KEY) });
+});
+
+const openai = process.env.NVIDIA_API_KEY
+  ? new OpenAI({
+      apiKey: process.env.NVIDIA_API_KEY,
+      baseURL: 'https://integrate.api.nvidia.com/v1',
+    })
+  : null;
 
 const MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 
 const SYSTEM_PROMPT = `You are a helpful, friendly assistant powered by NVIDIA Nemotron.
 Answer clearly and concisely. If you don't know something, say so.`;
 
-app.post('/chat', async (req, res) => {
-  const { message, history } = req.body;
+// Only user/assistant turns with plain string content may come from the
+// client — no client-supplied system messages, no unbounded history.
+function cleanHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .filter(
+      (m) =>
+        m &&
+        (m.role === 'user' || m.role === 'assistant') &&
+        typeof m.content === 'string' &&
+        m.content.length <= 4000
+    )
+    .slice(-20)
+    .map((m) => ({ role: m.role, content: m.content }));
+}
 
-  if (!message || typeof message !== 'string') {
+app.post('/chat', async (req, res) => {
+  const { message, history } = req.body || {};
+
+  if (!message || typeof message !== 'string' || message.length > 4000) {
     return res.status(400).json({
-      error: 'Field "message" (string) is required.'
+      error: 'Field "message" (string, max 4000 characters) is required.'
     });
+  }
+  if (!openai) {
+    return res.status(500).json({ error: 'Server is missing its NVIDIA_API_KEY.' });
   }
 
   try {
@@ -41,7 +67,7 @@ app.post('/chat', async (req, res) => {
       model: MODEL,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
-        ...(Array.isArray(history) ? history : []),
+        ...cleanHistory(history),
         { role: 'user', content: message }
       ],
       temperature: 1,
