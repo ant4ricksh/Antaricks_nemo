@@ -54,3 +54,7 @@ Then open the frontend served by the same server.
 ## Security
 
 Never commit `.env`, and never put the NVIDIA API key in frontend JavaScript. The key stays on the server only.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
